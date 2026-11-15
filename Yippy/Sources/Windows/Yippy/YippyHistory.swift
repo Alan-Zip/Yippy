@@ -10,55 +10,79 @@ import Foundation
 import Cocoa
 
 @MainActor
+final class PasteCoordinator {
+    enum Decision { case wait, send, superseded, clipboardChanged, timedOut }
+    private var serial = 0
+    private var pending: (id: Int, changeCount: Int, deadline: TimeInterval)?
+
+    func begin(changeCount: Int, now: TimeInterval) -> Int {
+        serial += 1
+        pending = (serial, changeCount, now + 2)
+        return serial
+    }
+
+    func cancel() { pending = nil }
+
+    func step(id: Int, changeCount: Int, targetIsActive: Bool, now: TimeInterval) -> Decision {
+        guard let request = pending, request.id == id else { return .superseded }
+        if request.changeCount != changeCount { pending = nil; return .clipboardChanged }
+        if now > request.deadline { pending = nil; return .timedOut }
+        guard targetIsActive else { return .wait }
+        pending = nil
+        return .send
+    }
+}
+
+@MainActor
 class YippyHistory {
+    private static let pasteCoordinator = PasteCoordinator()
     
     let history: History
     var items: [HistoryItem]
     
     let pasteboard: NSPasteboard
     
-    init(history: History, items: [HistoryItem]) {
+    init(history: History, items: [HistoryItem], pasteboard: NSPasteboard = .general) {
         self.history = history
         self.items = items
-        self.pasteboard = NSPasteboard.general
+        self.pasteboard = pasteboard
     }
     
-    func paste(selected: Int) {
-        guard items.indices.contains(selected) else {
-            return
+    func preparePaste(_ item: HistoryItem) -> Int? {
+        guard writeToPasteboard(item) else { return nil }
+        if let index = history.items.firstIndex(where: { $0.fsId == item.fsId }), index != 0 {
+            history.moveItem(at: index, to: 0)
         }
-
-        let item = items[selected]
-
-        // Internally action the pasteboard change
-        // Our pasteboard monitor will detect the change
-        // But our `History` will know that it has already been consumed
-        if selected != 0 {
-            history.moveItem(at: selected, to: 0)
-        }
-        writeToPasteboard(item)
-        
-        DispatchQueue.global().async {
-            DispatchQueue.main.async {
-                self.executePaste(startTime: Date())
-            }
-        }
+        return Self.pasteCoordinator.begin(changeCount: pasteboard.changeCount, now: Date.timeIntervalSinceReferenceDate)
     }
-    
-    private func executePaste(startTime: Date) {
-        if NSApp.isActive {
-            if Date().timeIntervalSince(startTime) > 2 {
+
+    static func cancelPendingPaste() { pasteCoordinator.cancel() }
+
+    func nextPasteStep(_ request: Int, targetIsActive: Bool, now: TimeInterval = Date.timeIntervalSinceReferenceDate) -> PasteCoordinator.Decision {
+        Self.pasteCoordinator.step(id: request, changeCount: pasteboard.changeCount, targetIsActive: targetIsActive, now: now)
+    }
+
+    func deliverPaste(_ request: Int, to target: NSRunningApplication) {
+        let active = !target.isTerminated && target.isActive &&
+            NSWorkspace.shared.frontmostApplication?.processIdentifier == target.processIdentifier
+        switch nextPasteStep(request, targetIsActive: active) {
+        case .send:
+            guard Helper.isControlGranted() else {
+                YippyError(localizedDescription: "Yippy needs Device Control and Data Access permission to paste into other apps.").show(with: .general)
                 return
             }
-            DispatchQueue.main.asyncAfter(deadline: DispatchTime.now() + 0.03) {
-                self.executePaste(startTime: startTime)
-            }
-        }
-        else {
             Helper.pressCommandV()
+        case .wait:
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { self.deliverPaste(request, to: target) }
+        case .superseded:
+            break
+        case .clipboardChanged:
+            YippyError(localizedDescription: "The clipboard changed before Yippy could paste. Please try again.").show(with: .general)
+        case .timedOut:
+            YippyError(localizedDescription: "Yippy could not return to the destination app. Nothing was pasted.").show(with: .general)
         }
     }
-    
+
     /// Returns the next item to select
     func delete(selected: Int) -> Int? {
         guard items.indices.contains(selected),
@@ -102,13 +126,14 @@ class YippyHistory {
         }
     }
 
-    private func writeToPasteboard(_ item: HistoryItem) {
+    @discardableResult
+    private func writeToPasteboard(_ item: HistoryItem) -> Bool {
+        // Resolve data before clearing the clipboard: missing cached data must
+        // not erase it and then trigger an empty paste.
+        guard let pasteboardItem = item.immediatePasteboardItem(for: pasteboard) else { return false }
         pasteboard.clearContents()
-
-        if let pasteboardItem = item.immediatePasteboardItem(for: pasteboard) {
-            pasteboard.writeObjects([pasteboardItem])
-        }
-
+        guard pasteboard.writeObjects([pasteboardItem]) else { return false }
         history.recordPasteboardChange(withCount: pasteboard.changeCount)
+        return true
     }
 }

@@ -32,6 +32,12 @@ class YippyWindowController: NSWindowController {
     }
     
     private var oldApp: NSRunningApplication?
+
+    var pasteTarget: NSRunningApplication? {
+        guard let oldApp, !oldApp.isTerminated,
+              oldApp.processIdentifier != NSRunningApplication.current.processIdentifier else { return nil }
+        return oldApp
+    }
     
     func subscribeTo(toggle: BehaviorRelay<Bool>) -> Disposable {
         return toggle
@@ -49,10 +55,12 @@ class YippyWindowController: NSWindowController {
                     }
                 }
                 else {
+                    YippyHistory.cancelPendingPaste()
                     self.oldApp = NSWorkspace.shared.frontmostApplication
                     self.showWindow(nil)
                     self.window?.makeKey()
                     NSApp.activate(ignoringOtherApps: true)
+                    (self.contentViewController as? YippyViewController)?.resetSelected()
                 }
             })
     }

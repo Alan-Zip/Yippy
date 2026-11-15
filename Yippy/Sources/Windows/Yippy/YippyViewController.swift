@@ -29,6 +29,8 @@ class YippyViewController: NSViewController {
     var yippyHistory = YippyHistory(history: State.main.history, items: [])
     
     var searchEngine = SearchEngine(data: [])
+    private var searchItems = [HistoryItem]()
+    private var searchGeneration = 0
     
     let disposeBag = DisposeBag()
     
@@ -57,13 +59,7 @@ class YippyViewController: NSViewController {
         // TODO: Remove this when implemented
         itemGroupScrollView.constraint(withIdentifier: "height")?.constant = 0
         
-        Observable.combineLatest(
-            results,
-            selected.distinctUntilChanged().withPrevious(startWith: nil)
-        )
-            .observeOn(MainScheduler.instance)
-            .subscribe(onNext: onAllChange)
-            .disposed(by: disposeBag)
+        bindResultsAndSelection()
         
         searchBar.delegate = self
         setupRestoreButton()
@@ -135,12 +131,26 @@ class YippyViewController: NSViewController {
     }
     
     func resetSelected() {
-        if yippyHistory.items.count > 0 {
+        if !yippyHistoryView.yippyItems.isEmpty {
             selected.accept(0)
+            // Reopening a panel can clear AppKit's selection while the relay
+            // still contains zero, so distinctUntilChanged emits nothing.
+            yippyHistoryView.selectItem(0)
         }
         else {
             selected.accept(nil)
+            yippyHistoryView.deselectAll(nil)
         }
+        yippyHistoryView.redisplayVisible(yippyItems: yippyHistoryView.yippyItems)
+    }
+
+    @discardableResult
+    func bindResultsAndSelection() -> Disposable {
+        let binding = Observable.combineLatest(results, selected.distinctUntilChanged().withPrevious(startWith: nil))
+            .observeOn(MainScheduler.instance)
+            .subscribe(onNext: onAllChange)
+        binding.disposed(by: disposeBag)
+        return binding
     }
     
     func onHistoryChange(_ history: [HistoryItem], change: History.Change) {
@@ -163,6 +173,8 @@ class YippyViewController: NSViewController {
     }
     
     func updateSearchEngine(items: [HistoryItem]) {
+        searchItems = items
+        searchGeneration += 1
         let searchableItems = items.enumerated().compactMap { index, item -> SearchDocument? in
             guard let plainString = item.getPlainString() else { return nil }
             return SearchDocument(index: index, text: plainString)
@@ -183,15 +195,21 @@ class YippyViewController: NSViewController {
                 self.yippyHistoryView.reloadData(self.yippyHistory.items, isRichText: self.isRichText)
             }
         
-        if let previous = selected.0 {
-            self.yippyHistoryView.deselectItem(previous)
-            self.yippyHistoryView.reloadItem(previous)
-        }
+        // Replace the selection before repainting either row. Clearing the old
+        // row first would publish a transient nil selection back to the model.
         if let selected = selected.1 {
             let currentSelection = self.yippyHistoryView.selected
             if currentSelection == nil || currentSelection != selected {
                 self.yippyHistoryView.selectItem(selected)
             }
+        } else if let previous = selected.0 {
+            self.yippyHistoryView.deselectItem(previous)
+        }
+
+        if let previous = selected.0 {
+            self.yippyHistoryView.reloadItem(previous)
+        }
+        if let selected = selected.1 {
             self.yippyHistoryView.reloadItem(selected)
             
             if self.isPreviewShowing {
@@ -223,8 +241,7 @@ class YippyViewController: NSViewController {
     }
     
     func pasteSelected() {
-        if let selected = self.yippyHistoryView.selected ?? self.selected.value,
-           selected < self.yippyHistory.items.count {
+        if let selected = self.yippyHistoryView.selected {
             paste(selected: selected)
         }
     }
@@ -291,17 +308,20 @@ class YippyViewController: NSViewController {
     }
     
     func runSearch() {
+        let items = searchItems
+        let generation = searchGeneration
         searchEngine.search(query: searchBar.stringValue, completion: { result in
-            guard result.query == SearchQuery.fromRawText(self.searchBar.stringValue) else { return }
+            guard generation == self.searchGeneration,
+                  result.query == SearchQuery.fromRawText(self.searchBar.stringValue) else { return }
 
             if (result.query.query.isEmpty) {
-                self.results.accept(Results(items: State.main.history.items, isSearchResult: false))
+                self.results.accept(Results(items: items, isSearchResult: false))
                 return
             }
             
             var filteredData = [HistoryItem]()
-            for i in result.results {
-                filteredData.append(State.main.history.items[i])
+            for i in result.results where items.indices.contains(i) {
+                filteredData.append(items[i])
             }
             
             self.results.accept(Results(items: filteredData, isSearchResult: true))
@@ -333,8 +353,26 @@ class YippyViewController: NSViewController {
     }
 
     private func paste(selected: Int) {
+        guard yippyHistoryView.yippyItems.indices.contains(selected) else { return }
+        // Snapshot the displayed item before closing can reset selection or
+        // publish a new results list. A row number is not a stable identity.
+        let item = yippyHistoryView.yippyItems[selected]
+        let source = yippyHistory
+        guard Helper.isControlGranted() else {
+            Controller.main.welcomeWindowController.showWindow(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+        guard let target = Controller.main.yippyWindowController.pasteTarget else {
+            YippyError(localizedDescription: "Select the app you want to paste into, then open Yippy again.").show(with: .general)
+            return
+        }
+        guard let request = source.preparePaste(item) else {
+            YippyError(localizedDescription: "This clipboard item could not be loaded. Nothing was pasted.").show(with: .general)
+            return
+        }
         self.close()
-        yippyHistory.paste(selected: selected)
+        source.deliverPaste(request, to: target)
     }
 
     private func setupRestoreButton() {
@@ -403,6 +441,7 @@ extension YippyViewController: NSTextFieldDelegate {
 
 extension YippyViewController: YippyTableViewDelegate {
     func yippyTableView(_ yippyTableView: YippyTableView, selectedDidChange selected: Int?) {
+        guard self.selected.value != selected else { return }
         self.selected.accept(selected)
     }
     

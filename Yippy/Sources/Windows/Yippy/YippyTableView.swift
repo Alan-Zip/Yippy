@@ -51,8 +51,14 @@ class YippyTableView: NSTableView {
     var selected: Int? {
         return self.selectedRowIndexes.first
     }
+
+    var selectedItem: HistoryItem? {
+        guard let selected, yippyItems.indices.contains(selected) else { return nil }
+        return yippyItems[selected]
+    }
     
     func selectItem(_ i: Int) {
+        guard yippyItems.indices.contains(i) else { return }
         let items = IndexSet(arrayLiteral: i)
         selectRowIndexes(items, byExtendingSelection: false)
         scrollRowToVisible(items.first!)
@@ -63,13 +69,14 @@ class YippyTableView: NSTableView {
     }
     
     func reloadItem(_ i: Int) {
+        guard yippyItems.indices.contains(i) else { return }
         reloadData(forRowIndexes: IndexSet(arrayLiteral: i), columnIndexes: IndexSet(arrayLiteral: 0))
     }
     
     func redisplayVisible(yippyItems: [HistoryItem]) {
         let vis = visibleRect
         let range = rows(in: vis)
-        for row in range.location..<range.location+range.length {
+        for row in range.location..<range.location+range.length where yippyItems.indices.contains(row) {
             guard let cell = view(atColumn: 0, row: row, makeIfNecessary: false) as? YippyItem else { continue }
             cell.setupCell(withYippyTableView: self, forHistoryItem: yippyItems[row], at: row)
         }
@@ -101,7 +108,7 @@ extension YippyTableView: NSTableViewDataSource {
         return cell as? NSView
     }
     
-    func tableViewSelectionIsChanging(_ notification: Notification) {
+    func tableViewSelectionDidChange(_ notification: Notification) {
         if let delegate = yippyDelegate {
             delegate.yippyTableView(self, selectedDidChange: selected)
         }
