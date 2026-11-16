@@ -21,29 +21,33 @@ enum PanelPosition: Int, Codable, CaseIterable {
     case fullScreen = 7
     
     public func getFrame(forScreen screen: NSScreen) -> NSRect {
+        getFrame(forScreenFrame: screen.frame)
+    }
+
+    public func getFrame(forScreenFrame frame: NSRect) -> NSRect {
         switch self {
         case .right:
-            return NSRect(x: screen.frame.maxX - Constants.panel.menuWidth, y: screen.frame.minY, width: Constants.panel.menuWidth, height: screen.frame.height)
+            return NSRect(x: frame.maxX - Constants.panel.menuWidth, y: frame.minY, width: Constants.panel.menuWidth, height: frame.height)
         case .left:
-            return NSRect(x: screen.frame.minX, y: screen.frame.minY, width: Constants.panel.menuWidth, height: screen.frame.height)
+            return NSRect(x: frame.minX, y: frame.minY, width: Constants.panel.menuWidth, height: frame.height)
         case .top:
-            return NSRect(x: screen.frame.minX, y: screen.frame.maxY - Constants.panel.menuHeight, width: screen.frame.width, height: Constants.panel.menuHeight)
+            return NSRect(x: frame.minX, y: frame.maxY - Constants.panel.menuHeight, width: frame.width, height: Constants.panel.menuHeight)
         case .bottom:
-            return NSRect(x: screen.frame.minX, y: screen.frame.minY, width: screen.frame.width, height: Constants.panel.menuHeight)
+            return NSRect(x: frame.minX, y: frame.minY, width: frame.width, height: Constants.panel.menuHeight)
         case .centerExtraSmall:
-            let size = NSSize(width: screen.frame.width / 3, height: screen.frame.height / 3)
-            return Self.centerRect(ofSize: size, inRect: screen.frame)
+            let size = NSSize(width: frame.width / 3, height: frame.height / 3)
+            return Self.centerRect(ofSize: size, inRect: frame)
         case .centerSmall:
-            let size = NSSize(width: screen.frame.width / 2, height: screen.frame.height / 2)
-            return Self.centerRect(ofSize: size, inRect: screen.frame)
+            let size = NSSize(width: frame.width / 2, height: frame.height / 2)
+            return Self.centerRect(ofSize: size, inRect: frame)
         case .centerMedium:
-            let size = NSSize(width: screen.frame.width * 0.7, height: screen.frame.height * 0.7)
-            return Self.centerRect(ofSize: size, inRect: screen.frame)
+            let size = NSSize(width: frame.width * 0.7, height: frame.height * 0.7)
+            return Self.centerRect(ofSize: size, inRect: frame)
         case .centerLarge:
-            let size = NSSize(width: screen.frame.width * 0.85, height: screen.frame.height * 0.85)
-            return Self.centerRect(ofSize: size, inRect: screen.frame)
+            let size = NSSize(width: frame.width * 0.85, height: frame.height * 0.85)
+            return Self.centerRect(ofSize: size, inRect: frame)
         case .fullScreen:
-            return screen.frame
+            return frame
         }
     }
     

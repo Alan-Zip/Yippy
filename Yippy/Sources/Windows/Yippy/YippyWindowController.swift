@@ -65,10 +65,10 @@ class YippyWindowController: NSWindowController {
             })
     }
     
-    func subscribeFrameTo(position: Observable<PanelPosition>, screen: Observable<NSScreen>) -> Disposable {
-        Observable.combineLatest(position, screen).subscribe(onNext: {
-            (position, screen) in
-            self.window?.setFrame(position.getFrame(forScreen: screen), display: true)
+    func subscribeFrameTo(position: Observable<PanelPosition>, screenFrame: Observable<NSRect?>) -> Disposable {
+        Observable.combineLatest(position, screenFrame.compactMap { $0 }).subscribe(onNext: {
+            (position, screenFrame) in
+            self.window?.setFrame(position.getFrame(forScreenFrame: screenFrame), display: true)
         })
     }
 }

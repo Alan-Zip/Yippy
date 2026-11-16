@@ -86,6 +86,8 @@
 		3486C0A6234416A4004B2F2E /* YippyTableView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3486C0A5234416A4004B2F2E /* YippyTableView.swift */; };
 		3488B14022FAE8F30019E7DA /* Constants.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3488B13F22FAE8F30019E7DA /* Constants.swift */; };
 		3488B14222FAE9FA0019E7DA /* State.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3488B14122FAE9FA0019E7DA /* State.swift */; };
+		C0DE00032634500000000001 /* ScreenFrameMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE00032634500000000002 /* ScreenFrameMonitor.swift */; };
+		C0DE00032634500000000003 /* ScreenFrameMonitorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE00032634500000000004 /* ScreenFrameMonitorTests.swift */; };
 		348D526523876B1E0024A5C7 /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = 348D526423876B1E0024A5C7 /* README.md */; };
 		348D526723878E160024A5C7 /* PanelPosition.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34B2FD9422F98B1A0068D50A /* PanelPosition.swift */; };
 		3490D3972328D6BD00BA8747 /* WelcomeViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3490D3962328D6BD00BA8747 /* WelcomeViewController.swift */; };
@@ -243,6 +245,8 @@
 		3486C0A5234416A4004B2F2E /* YippyTableView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YippyTableView.swift; sourceTree = "<group>"; };
 		3488B13F22FAE8F30019E7DA /* Constants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Constants.swift; sourceTree = "<group>"; };
 		3488B14122FAE9FA0019E7DA /* State.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = State.swift; sourceTree = "<group>"; };
+		C0DE00032634500000000002 /* ScreenFrameMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenFrameMonitor.swift; sourceTree = "<group>"; };
+		C0DE00032634500000000004 /* ScreenFrameMonitorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenFrameMonitorTests.swift; sourceTree = "<group>"; };
 		348D526423876B1E0024A5C7 /* README.md */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
 		3490D3962328D6BD00BA8747 /* WelcomeViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeViewController.swift; sourceTree = "<group>"; };
 		3490D3982328EFB300BA8747 /* HelpViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelpViewController.swift; sourceTree = "<group>"; };
@@ -632,6 +636,7 @@
 				34734C7D2330CB6A0056F855 /* PasteboardMonitor */,
 				343F4116233C5A6F004DA324 /* Settings */,
 				3488B14122FAE9FA0019E7DA /* State.swift */,
+				C0DE00032634500000000002 /* ScreenFrameMonitor.swift */,
 				348D525E2387667D0024A5C7 /* YippyHotKey */,
 				341FFEE82442EDA500C47E6D /* HistoryItemText.swift */,
 			);
@@ -730,6 +735,7 @@
 				343F4119233C8C14004DA324 /* SettingsTests.swift */,
 				34268117233DE4EB00BA226A /* YippyHotKeyTests.swift */,
 				34ACFBD122EB0B11004E6E63 /* YippyTests.swift */,
+				C0DE00032634500000000004 /* ScreenFrameMonitorTests.swift */,
 			);
 			path = YippyTests;
 			sourceTree = "<group>";
@@ -1080,6 +1086,7 @@
 				345131EF23836725002D9D03 /* PreviewViewController.swift in Sources */,
 				341D9D27233724FE008A2BE6 /* NSEventModifierFlags+KeyPressMonitor.swift in Sources */,
 				3488B14222FAE9FA0019E7DA /* State.swift in Sources */,
+				C0DE00032634500000000001 /* ScreenFrameMonitor.swift in Sources */,
 				34B2FD9722F98C4E0068D50A /* NSMenu+Functional.swift in Sources */,
 				345B14B12341AF1900C2D0DA /* KeyPressHelperMock.swift in Sources */,
 				340FB43D236550390053D82C /* YippyTableViewDelegate.swift in Sources */,
@@ -1176,6 +1183,7 @@
 				349F794A235C5722000CA5B9 /* WarningLoggerMock.swift in Sources */,
 				349F794C235C573D000CA5B9 /* AlerterMock.swift in Sources */,
 				34ACFBD222EB0B11004E6E63 /* YippyTests.swift in Sources */,
+				C0DE00032634500000000003 /* ScreenFrameMonitorTests.swift in Sources */,
 				34268113233D9EC500BA226A /* NSMenuItemFunctionalTests.swift in Sources */,
 				34CA0202235D742000EB067C /* HistoryFileManagerMock.swift in Sources */,
 				343C0BF1235C57F600129D23 /* ArrayFileManagerMock.swift in Sources */,

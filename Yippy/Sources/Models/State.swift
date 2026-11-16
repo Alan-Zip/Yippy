@@ -24,7 +24,7 @@ final class State: @unchecked Sendable {
     
     var panelPosition: BehaviorRelay<PanelPosition>
     
-    var currentScreen: BehaviorRelay<NSScreen>
+    var currentScreenFrame: BehaviorRelay<NSRect?>
     
     var previewHistoryItem: BehaviorRelay<HistoryItem?>
     
@@ -53,7 +53,7 @@ final class State: @unchecked Sendable {
         self.launchAtLogin = BehaviorRelay<Bool>(value: LaunchAtLoginService.isEnabled)
         self.showsRichText = BehaviorRelay<Bool>(value: settings.showsRichText)
         self.pastesRichText = BehaviorRelay<Bool>(value: settings.pastesRichText)
-        self.currentScreen = BehaviorRelay<NSScreen>(value: Self.getCurrentScreen(forMouseLocation: NSEvent.mouseLocation))
+        self.currentScreenFrame = BehaviorRelay<NSRect?>(value: Self.getCurrentScreen(forMouseLocation: NSEvent.mouseLocation)?.frame)
         self.disposeBag = disposeBag
         
         // Setup history
@@ -69,7 +69,7 @@ final class State: @unchecked Sendable {
         self.pasteboardMonitor = PasteboardMonitor(pasteboard: NSPasteboard.general, changeCount: settings.pasteboardChangeCount, delegate: self.history)
         
         Self.monitorPastesRichText(state: self)
-        Self.monitorMousePosition(state: self)
+        Self.monitorScreenFrame(state: self)
     }
     
     // MARK: - Constructor Helpers
@@ -88,23 +88,22 @@ final class State: @unchecked Sendable {
         }).disposed(by: state.disposeBag)
     }
     
-    static func monitorMousePosition(state: State) {
-        Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { (_) in
-            Task { @MainActor in
-                let currentScreen = getCurrentScreen(forMouseLocation: NSEvent.mouseLocation)
-                if currentScreen != state.currentScreen.value {
-                    state.currentScreen.accept(currentScreen)
-                }
-            }
+    static func monitorScreenFrame(state: State) {
+        ScreenFrameMonitor.frames {
+            getCurrentScreen(forMouseLocation: NSEvent.mouseLocation)?.frame
         }
+            .subscribe(onNext: { [weak state] frame in
+                state?.currentScreenFrame.accept(frame)
+            })
+            .disposed(by: state.disposeBag)
     }
-    
-    static func getCurrentScreen(forMouseLocation location: NSPoint) -> NSScreen {
+
+    static func getCurrentScreen(forMouseLocation location: NSPoint) -> NSScreen? {
         for screen in NSScreen.screens {
             if screen.frame.contains(location) {
                 return screen
             }
         }
-        return NSScreen.main!
+        return NSScreen.main ?? NSScreen.screens.first
     }
 }
