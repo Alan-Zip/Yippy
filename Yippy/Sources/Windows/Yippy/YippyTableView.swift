@@ -56,6 +56,18 @@ class YippyTableView: NSTableView {
         guard let selected, yippyItems.indices.contains(selected) else { return nil }
         return yippyItems[selected]
     }
+
+    override func keyDown(with event: NSEvent) {
+        let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock)
+        guard modifiers == .control, event.charactersIgnoringModifiers?.lowercased() == "p",
+              let item = selectedItem else {
+            super.keyDown(with: event)
+            return
+        }
+        if !event.isARepeat {
+            yippyDelegate?.yippyTableView(self, setPinned: !item.isPinned, itemID: item.fsId)
+        }
+    }
     
     func selectItem(_ i: Int) {
         guard yippyItems.indices.contains(i) else { return }
@@ -136,60 +148,42 @@ extension YippyTableView: NSTableViewDataSource {
     }
     
     func tableView(_ tableView: NSTableView, validateDrop info: NSDraggingInfo, proposedRow row: Int, proposedDropOperation dropOperation: NSTableView.DropOperation) -> NSDragOperation {
-        if dropOperation == .above {
-            return .move
-        }
-        else {
-            return []
-        }
+        guard dropOperation == .above, reorderRows(for: info, dropRow: row) != nil else { return [] }
+        return .move
     }
-    
-    func tableView(_ tableView: NSTableView, acceptDrop info: NSDraggingInfo, row: Int, dropOperation: NSTableView.DropOperation) -> Bool {
-        
-        var id: UUID?
-        info.enumerateDraggingItems(options: [], for: tableView, classes: [NSPasteboardItem.self], searchOptions: [:]) { dragItem, _, _ in
-            
-            if let idStr = (dragItem.item as! NSPasteboardItem).string(forType: HistoryItem.historyItemIdType) {
-                id = UUID(uuidString: idStr)
-            }
-        }
-        
-        guard let droppedId = id else {
-            return false
-        }
-        
-        guard let originalIndex = yippyItems.map({ $0.fsId }).firstIndex(of: droppedId) else {
-            return false
-        }
-        
-        let newIndex = originalIndex < row ? row - 1 : row
-        
-        if originalIndex == newIndex {
-            return false
-        }
-        
-        CATransaction.begin()
-        CATransaction.setCompletionBlock({
-            self.reloadData(forRowIndexes: IndexSet(integersIn: 0..<10), columnIndexes: IndexSet(arrayLiteral: 0))
-            if let delegate = self.yippyDelegate {
-                delegate.yippyTableView(self, didMoveItem: originalIndex, to: newIndex)
-            }
-        })
-        tableView.beginUpdates()
-        
-        let removed = yippyItems.remove(at: originalIndex)
-        
-        tableView.moveRow(at: originalIndex, to: newIndex)
-        yippyItems.insert(removed, at: newIndex)
-        
-        tableView.endUpdates()
-        CATransaction.commit()
 
+    func tableView(_ tableView: NSTableView, acceptDrop info: NSDraggingInfo, row: Int, dropOperation: NSTableView.DropOperation) -> Bool {
+        guard dropOperation == .above, let rows = reorderRows(for: info, dropRow: row),
+              let yippyDelegate else { return false }
+        yippyDelegate.yippyTableView(self, didMoveItem: rows.source, to: rows.destination)
         return true
+    }
+
+    private func reorderRows(for info: NSDraggingInfo, dropRow: Int) -> (source: Int, destination: Int)? {
+        guard info.draggingSource as? YippyTableView === self,
+              let idString = info.draggingPasteboard.string(forType: HistoryItem.historyItemIdType),
+              let id = UUID(uuidString: idString),
+              let source = yippyItems.firstIndex(where: { $0.fsId == id }) else { return nil }
+        let destination = source < dropRow ? dropRow - 1 : dropRow
+        guard source != destination, yippyItems.indices.contains(destination),
+              yippyItems[source].isPinned == yippyItems[destination].isPinned else { return nil }
+        return (source, destination)
     }
 }
 
 extension YippyTableView: NSTableViewDelegate {
+
+    func tableView(_ tableView: NSTableView, rowActionsForRow row: Int, edge: NSTableView.RowActionEdge) -> [NSTableViewRowAction] {
+        guard edge == .leading, yippyItems.indices.contains(row) else { return [] }
+        let item = yippyItems[row]
+        let shouldPin = !item.isPinned
+        let action = NSTableViewRowAction(style: .regular, title: shouldPin ? "Pin" : "Unpin") { [weak self] _, _ in
+            guard let self else { return }
+            self.rowActionsVisible = false
+            self.yippyDelegate?.yippyTableView(self, setPinned: shouldPin, itemID: item.fsId)
+        }
+        return [action]
+    }
     
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
         let historyItem = yippyItems[row]

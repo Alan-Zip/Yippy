@@ -54,6 +54,10 @@ class History {
     var hasRestorableDeletedItems: Bool {
         return !restorableItems.isEmpty
     }
+
+    var pinnedCount: Int {
+        _items.prefix(while: \.isPinned).count
+    }
     
     var maxItems: Observable<Int> {
         _maxItems.asObservable()
@@ -65,6 +69,7 @@ class History {
         case delete(deletedItem: HistoryItem)
         case clear
         case move(from: Int, to: Int)
+        case pinChanged(itemID: UUID)
         case itemLimitDecreased(deletedItems: [HistoryItem])
     }
     
@@ -94,9 +99,7 @@ class History {
         self._items = items
         self._maxItems = BehaviorRelay<Int>(value: maxItems)
         
-        if items.count > maxItems {
-            reduceHistory(to: maxItems)
-        }
+        reduceHistory(to: maxItems + pinnedCount)
     }
     
     static func load(historyFM: HistoryFileManager = .default, cache: HistoryCache) -> History {
@@ -109,14 +112,15 @@ class History {
     }
     
     func insertItem(_ item: HistoryItem, at i: Int) {
-        _items.insert(item, at: i)
-        subscribers.forEach({$0(_items, Change.insert(index: i))})
-        historyFM.insertItem(newHistory: _items, at: i)
+        let index = max(i, pinnedCount)
+        _items.insert(item, at: index)
+        subscribers.forEach({$0(_items, Change.insert(index: index))})
+        historyFM.insertItem(newHistory: _items, at: index)
         
-        if _items.count > _maxItems.value {
-            let deletedItem = _items[_items.count - 1]
+        let retainedCount = _maxItems.value + pinnedCount
+        if _items.count > retainedCount {
             deleteItem(at: _items.count - 1)
-            subscribers.forEach({$0(_items, Change.delete(deletedItem: deletedItem))})
+            reduceHistory(to: retainedCount)
         }
     }
     
@@ -125,6 +129,7 @@ class History {
         storeRestorableCopy(of: removed, originalIndex: i)
         subscribers.forEach({$0(_items, Change.delete(deletedItem: removed))})
         historyFM.deleteItem(newHistory: _items, deleted: removed)
+        if removed.isPinned { savePinnedOrder() }
     }
 
     func restoreLastDeletedItem() -> Int? {
@@ -133,10 +138,14 @@ class History {
         }
 
         let restorable = restorableItems.removeFirst()
-        let insertIndex = min(restorable.originalIndex, _items.count)
+        let boundary = pinnedCount
+        let insertIndex = restorable.item.isPinned
+            ? min(restorable.originalIndex, boundary)
+            : min(max(restorable.originalIndex, boundary), _items.count)
         _items.insert(restorable.item, at: insertIndex)
         subscribers.forEach({$0(_items, Change.insert(index: insertIndex))})
         historyFM.insertItem(newHistory: _items, at: insertIndex)
+        if restorable.item.isPinned { savePinnedOrder() }
         return insertIndex
     }
     
@@ -148,10 +157,29 @@ class History {
     }
     
     func moveItem(at i: Int, to j: Int) {
+        guard i != j, _items.indices.contains(i), _items.indices.contains(j),
+              _items[i].isPinned == _items[j].isPinned else { return }
         let item = _items.remove(at: i)
         _items.insert(item, at: j)
         subscribers.forEach({$0(_items, Change.move(from: i, to: j))})
         historyFM.moveItem(newHistory: _items, from: i, to: j)
+        if item.isPinned { savePinnedOrder() }
+    }
+
+    func setPinned(_ isPinned: Bool, itemID: UUID) {
+        guard let index = _items.firstIndex(where: { $0.fsId == itemID }),
+              _items[index].isPinned != isPinned else { return }
+        let destination = pinnedCount - (isPinned ? 0 : 1)
+        let item = _items.remove(at: index)
+        item.isPinned = isPinned
+        _items.insert(item, at: destination)
+        historyFM.saveHistoryOrder(history: _items)
+        savePinnedOrder()
+        subscribers.forEach { $0(_items, .pinChanged(itemID: itemID)) }
+    }
+
+    private func savePinnedOrder() {
+        historyFM.savePinnedOrder(_items.prefix(while: \.isPinned).map(\.fsId))
     }
     
     func recordPasteboardChange(withCount changeCount: Int) {
@@ -160,7 +188,7 @@ class History {
     
     func setMaxItems(_ maxItems: Int) {
         if maxItems < _maxItems.value {
-            reduceHistory(to: maxItems)
+            reduceHistory(to: maxItems + pinnedCount)
         }
         _maxItems.accept(maxItems)
     }
@@ -189,6 +217,7 @@ class History {
         }
 
         let restorableItem = HistoryItem(unsavedData: data, cache: cache)
+        restorableItem.isPinned = item.isPinned
         restorableItems.insert(RestorableItem(item: restorableItem, originalIndex: originalIndex), at: 0)
 
         if restorableItems.count > Constants.system.maxRestorableHistoryItems {
@@ -219,7 +248,7 @@ extension History: PasteboardMonitorDelegate {
                 var data = [NSPasteboard.PasteboardType: Data]()
                 for type in filteredTypes {
                     if let d = item.data(forType: type) {
-                        let firstData = self._items.first?.data(forType: type)
+                        let firstData = self._items.dropFirst(pinnedCount).first?.data(forType: type)
                         let isNewData = firstData == nil || firstData?.hashValue != d.hashValue
                         if isNewData {
                             data[type] = d
@@ -231,7 +260,7 @@ extension History: PasteboardMonitorDelegate {
                 }
                 if !data.isEmpty {
                     let historyItem = HistoryItem(unsavedData: data, cache: cache)
-                    insertItem(historyItem, at: 0)
+                    insertItem(historyItem, at: pinnedCount)
                 }
             }
         }

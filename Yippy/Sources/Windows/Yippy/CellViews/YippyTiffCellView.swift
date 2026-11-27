@@ -38,7 +38,7 @@ class YippyTiffCellView: YippyItemBaseCellView, YippyItem {
     }
     
     func setupCell(withYippyTableView yippyTableView: YippyTableView, forHistoryItem historyItem: HistoryItem, at i: Int) {
-        setupShortcutTextView(at: i)
+        setupShortcutTextView(at: i, isPinned: historyItem.isPinned)
         setHighlight(isSelected: yippyTableView.isRowSelected(i))
         tiffView.image = historyItem.getImage()
     }

@@ -20,6 +20,7 @@ class HistoryFileManagerTests: XCTestCase {
     // Mocked out dependencies
     var fileManager: FileManagerMock!
     var orderManager: ArrayFileManagerMock!
+    var pinnedOrderManager: ArrayFileManagerMock!
     var dataFileMangaer: DataFileManagerMock!
     var dispatchQueue: DispatchQueue!
     var errorLogger: ErrorLoggerMock!
@@ -44,6 +45,7 @@ class HistoryFileManagerTests: XCTestCase {
     override func setUp() {
         fileManager = FileManagerMock()
         orderManager = ArrayFileManagerMock(url: URL(fileURLWithPath: "test"))
+        pinnedOrderManager = ArrayFileManagerMock(url: Constants.urls.history.appendingPathComponent("pins.xml"))
         dataFileMangaer = DataFileManagerMock()
         dispatchQueue = DispatchQueue.main
         errorLogger = ErrorLoggerMock()
@@ -53,6 +55,7 @@ class HistoryFileManagerTests: XCTestCase {
         historyFM = HistoryFileManager(
             fileManager: fileManager,
             orderManager: orderManager,
+            pinnedOrderManager: pinnedOrderManager,
             dataFileManager: dataFileMangaer,
             dispatchQueue: dispatchQueue,
             errorLogger: errorLogger,
@@ -200,6 +203,28 @@ class HistoryFileManagerTests: XCTestCase {
     
     
     // MARK: - loadHistory()
+    @MainActor
+    func testPinnedOrderReloadsAlongsideLegacyHistoryOrder() async {
+        let ids = history2.map(\.fsId)
+        orderManager.order = ids.map(\.uuidString) as NSArray
+        let directories = ids.map { historyFM.getUrl(forItemWithId: $0) }
+        fileManager.directoryContents[Constants.urls.history] = directories + [pinnedOrderManager.url]
+        for directory in directories {
+            fileManager.directoryContents[directory] = []
+        }
+        fileManager.createDirectory[Constants.urls.history] = true
+
+        historyFM.savePinnedOrder([ids[2], UUID(), ids[1]])
+        await withCheckedContinuation { continuation in
+            dispatchQueue.async { continuation.resume() }
+        }
+
+        XCTAssertEqual(orderManager.order as? [String], ids.map(\.uuidString))
+        let loaded = historyFM.loadHistory(cache: cache)
+        XCTAssertEqual(loaded.items.map(\.fsId), [ids[2], ids[1], ids[0]])
+        XCTAssertEqual(loaded.items.map(\.isPinned), [true, true, false])
+    }
+
     @MainActor
     func testLoadHistoryWhenOrderNil() {
         // 1. Setup mock to return nil

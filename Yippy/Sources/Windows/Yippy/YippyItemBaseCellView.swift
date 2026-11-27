@@ -41,6 +41,9 @@ class YippyItemBaseCellView: NSTableCellView {
         .font: Constants.fonts.yippyPlainText,
         .foregroundColor: NSColor.white.withAlphaComponent(0.7)
     ]
+
+    private static let pinImage = NSImage(systemSymbolName: "pin.fill", accessibilityDescription: "Pinned")?
+        .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold).applying(.init(paletteColors: [.white])))
     
     func setHighlight(isSelected: Bool) {
         var highlightColor = NSColor.systemBlue.withAlphaComponent(0.7).cgColor
@@ -127,10 +130,21 @@ class YippyItemBaseCellView: NSTableCellView {
         shortcutTextView.constraint(withIdentifier: "height")?.constant = ceil(size.height)
     }
     
-    func setupShortcutTextView(at i: Int) {
+    func setupShortcutTextView(at i: Int, isPinned: Bool) {
         let shortcutStr = NSAttributedString(string: i < 10 ? "⌘ + \(i)" : "", attributes: Self.shortcutStringAttributes)
-        shortcutTextView.attributedText = shortcutStr
-        shortcutTextView.isHidden = i >= 10
+        let badge = NSMutableAttributedString()
+        if isPinned, let pinImage = Self.pinImage {
+            let attachment = NSTextAttachment()
+            attachment.attachmentCell = NSTextAttachmentCell(imageCell: pinImage)
+            badge.append(NSAttributedString(attachment: attachment))
+            if i < 10 {
+                badge.append(NSAttributedString(string: " ", attributes: Self.shortcutStringAttributes))
+            }
+        }
+        badge.append(shortcutStr)
+        shortcutTextView.attributedText = badge
+        shortcutTextView.setAccessibilityLabel(isPinned ? (i < 10 ? "Pinned, Command \(i)" : "Pinned") : nil)
+        shortcutTextView.isHidden = i >= 10 && !isPinned
         updateShortcutTextViewContraints()
     }
     

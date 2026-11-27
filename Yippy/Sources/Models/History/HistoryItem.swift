@@ -38,6 +38,7 @@ class HistoryItem: NSObject, @unchecked Sendable {
     
     /// File system id. Unique name of the folder contains the data for this item
     let fsId: UUID
+    var isPinned = false
     
     /// Whether the item is being cached.
     var isCached: Bool {
@@ -251,6 +252,6 @@ extension HistoryItem: NSPasteboardWriting {
     }
     
     func writingOptions(forType type: NSPasteboard.PasteboardType, pasteboard: NSPasteboard) -> NSPasteboard.WritingOptions {
-        return .promised
+        return type == Self.historyItemIdType ? [] : .promised
     }
 }

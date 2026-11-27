@@ -62,7 +62,7 @@ class YippyFileThumbnailCellView: YippyItemBaseCellView, YippyItem {
         representedFileURL = url
         previewView.image = NSWorkspace.shared.icon(forFile: url.path)
         itemTextView.attributedText = formatFileUrl(url)
-        setupShortcutTextView(at: i)
+        setupShortcutTextView(at: i, isPinned: historyItem.isPinned)
         setHighlight(isSelected: yippyTableView.isRowSelected(i))
         
         let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2

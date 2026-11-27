@@ -95,6 +95,32 @@ final class YippySelectionTests: XCTestCase {
     }
 
     @MainActor
+    func testControlPTogglesTheSelectedItemAndUpdatesItsSwipeAction() throws {
+        let fixture = Fixture()
+        defer { fixture.stop() }
+        let files = YippyPasteTests.MemoryFiles()
+        let history = History(historyFM: files, cache: HistoryCache(historyFM: files), items: fixture.items)
+        fixture.controller.yippyHistory = YippyHistory(history: history, items: fixture.items)
+        history.subscribe { [weak controller = fixture.controller] items, change in
+            controller?.onHistoryChange(items, change: change)
+        }
+        let pinKey = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: .control, timestamp: 0,
+            windowNumber: fixture.window.windowNumber, context: nil,
+            characters: "\u{10}", charactersIgnoringModifiers: "p", isARepeat: false, keyCode: 35
+        ))
+
+        XCTAssertEqual(fixture.table.tableView(fixture.table, rowActionsForRow: 1, edge: .leading).first?.title, "Pin")
+        fixture.table.keyDown(with: pinKey)
+        XCTAssertEqual(fixture.table.selectedItem?.fsId, fixture.items[1].fsId)
+        fixture.assertSelection(0)
+        XCTAssertEqual(fixture.table.tableView(fixture.table, rowActionsForRow: 0, edge: .leading).first?.title, "Unpin")
+
+        fixture.table.keyDown(with: pinKey)
+        XCTAssertFalse(fixture.items[1].isPinned)
+    }
+
+    @MainActor
     func testNativeAndHotkeyNavigationStaySynchronized() {
         let fixture = Fixture()
         defer { fixture.stop() }
@@ -300,9 +326,33 @@ final class HistoryRestoreTests: XCTestCase {
 
 final class YippyPasteTests: XCTestCase {
     fileprivate final class MemoryFiles: HistoryFileManager, @unchecked Sendable {
+        override func saveHistoryOrder(history: [HistoryItem], completionHandler: CompletionHandler? = nil) {
+            completionHandler?(true)
+        }
+
+        override func savePinnedOrder(_ ids: [UUID]) {}
+
         override func moveItem(newHistory: [HistoryItem], from: Int, to: Int, completionHandler: CompletionHandler? = nil) {
             completionHandler?(true)
         }
+    }
+
+    @MainActor
+    func testPastingAndUnpinningKeepPinnedItemsInOrder() {
+        let (history, items, board) = fixture()
+        defer { board.releaseGlobally() }
+        history.setPinned(true, itemID: items[1].fsId)
+        history.setPinned(true, itemID: items[0].fsId)
+        let source = YippyHistory(history: history, items: history.items, pasteboard: board)
+
+        XCTAssertNotNil(source.preparePaste(items[0]))
+        XCTAssertEqual(history.items.map(\.fsId), [items[1].fsId, items[0].fsId, items[2].fsId])
+        XCTAssertEqual(board.string(forType: .string), "Alpha")
+
+        history.setPinned(false, itemID: items[0].fsId)
+        XCTAssertNotNil(source.preparePaste(items[2]))
+        XCTAssertEqual(history.items.map(\.fsId), [items[1].fsId, items[2].fsId, items[0].fsId])
+        XCTAssertEqual(history.items.map(\.isPinned), [true, false, false])
     }
 
     @MainActor

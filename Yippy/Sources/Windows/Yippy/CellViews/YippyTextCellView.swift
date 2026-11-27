@@ -53,7 +53,7 @@ class YippyTextCellView: YippyItemBaseCellView, YippyItem {
         
         setHighlight(isSelected: yippyTableView.isRowSelected(i))
         
-        setupShortcutTextView(at: i)
+        setupShortcutTextView(at: i, isPinned: historyItem.isPinned)
     }
     
     static func getTextContainerWidth(cellWidth: CGFloat) -> CGFloat {

@@ -60,7 +60,10 @@ class YippyWindowController: NSWindowController {
                     self.showWindow(nil)
                     self.window?.makeKey()
                     NSApp.activate(ignoringOtherApps: true)
-                    (self.contentViewController as? YippyViewController)?.resetSelected()
+                    if let controller = self.contentViewController as? YippyViewController {
+                        self.window?.makeFirstResponder(controller.yippyHistoryView)
+                        controller.resetSelected()
+                    }
                 }
             })
     }

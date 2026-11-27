@@ -15,6 +15,7 @@ class HistoryFileManager: @unchecked Sendable {
     
     var fileManager: FileManager
     var orderManager: ArrayFileManager
+    private let pinnedOrderManager: ArrayFileManager
     var dataFileManager: DataFileManager
     var dispatchQueue: DispatchQueue
     var errorLogger: ErrorLogger
@@ -26,6 +27,7 @@ class HistoryFileManager: @unchecked Sendable {
     init(
         fileManager: FileManager = FileManager.default,
         orderManager: ArrayFileManager = ArrayFileManager(url: Constants.urls.historyOrder),
+        pinnedOrderManager: ArrayFileManager? = nil,
         dataFileManager: DataFileManager = DataFileManager(),
         dispatchQueue: DispatchQueue? = nil,
         errorLogger: ErrorLogger = .general,
@@ -34,6 +36,9 @@ class HistoryFileManager: @unchecked Sendable {
     ) {
         self.fileManager = fileManager
         self.orderManager = orderManager
+        self.pinnedOrderManager = pinnedOrderManager ?? ArrayFileManager(
+            url: orderManager.url.deletingLastPathComponent().appendingPathComponent("pins.xml")
+        )
         self.dataFileManager = dataFileManager
         self.errorLogger = errorLogger
         self.warningLogger = warningLogger
@@ -105,6 +110,19 @@ class HistoryFileManager: @unchecked Sendable {
         }
         return uuidOrder
     }
+
+    func savePinnedOrder(_ ids: [UUID]) {
+        dispatchQueue.async {
+            do {
+                try self.checkHistoryDirectory()
+                try self.pinnedOrderManager.write(ids.map(\.uuidString) as NSArray)
+            } catch {
+                let historyError = YippyError(localizedDescription: "Failed to save pinned items: \(error.localizedDescription)")
+                historyError.log(with: self.errorLogger)
+                historyError.show(with: self.alerter)
+            }
+        }
+    }
     
     func loadData(forItemWithId id: UUID, andType type: NSPasteboard.PasteboardType) -> Data? {
         do {
@@ -120,7 +138,7 @@ class HistoryFileManager: @unchecked Sendable {
         guard let order = loadHistoryOrder() else {
             YippyWarning(localizedDescription: "Failed to retrieve order. Creating new order...").log(with: warningLogger)
             saveHistoryOrder(history: [])
-            return History(cache: cache, items: [])
+            return History(historyFM: self, cache: cache, items: [])
         }
         var items = [UUID: HistoryItem]()
         var contents = [URL]()
@@ -130,6 +148,7 @@ class HistoryFileManager: @unchecked Sendable {
             contents = try self.fileManager.contentsOfDirectory(at: Constants.urls.history, includingPropertiesForKeys: nil)
             // Remove the history order
             contents.removeAll(where: {$0 == Constants.urls.historyOrder})
+            contents.removeAll(where: {$0 == pinnedOrderManager.url})
             contents.removeAll(where: {$0.lastPathComponent == ".DS_Store"})
         }
         catch {
@@ -139,7 +158,7 @@ class HistoryFileManager: @unchecked Sendable {
             historyError.log(with: self.errorLogger)
             historyError.show(with: self.alerter)
             saveHistoryOrder(history: [])
-            return History(cache: cache, items: [])
+            return History(historyFM: self, cache: cache, items: [])
         }
         
         for content in contents {
@@ -200,7 +219,14 @@ class HistoryFileManager: @unchecked Sendable {
             saveHistoryOrder(history: orderedItems)
         }
         
-        return History(cache: cache, items: orderedItems)
+        let pinnedIDs = (pinnedOrderManager.read() as? [String] ?? []).compactMap(UUID.init(uuidString:))
+        let itemsByID = Dictionary(uniqueKeysWithValues: orderedItems.map { ($0.fsId, $0) })
+        let pinnedItems = pinnedIDs.compactMap { id -> HistoryItem? in
+            guard let item = itemsByID[id], !item.isPinned else { return nil }
+            item.isPinned = true
+            return item
+        }
+        return History(historyFM: self, cache: cache, items: pinnedItems + orderedItems.filter { !$0.isPinned })
     }
     
     func insertItem(newHistory: [HistoryItem], at i: Int, completionHandler handler: CompletionHandler? = nil) {
@@ -252,7 +278,7 @@ class HistoryFileManager: @unchecked Sendable {
             newHistory[i].startCaching()
             
             // Update order
-            self.saveHistoryOrder(history: newHistory, completionHandler: handler)
+            self.callHander(handler, withVal: self.writeHistoryOrder(history: newHistory))
         }
     }
     
@@ -276,7 +302,7 @@ class HistoryFileManager: @unchecked Sendable {
             deleted.stopCaching()
             
             // Update order
-            self.saveHistoryOrder(history: newHistory, completionHandler: handler)
+            self.callHander(handler, withVal: self.writeHistoryOrder(history: newHistory))
         }
     }
     
@@ -306,7 +332,7 @@ class HistoryFileManager: @unchecked Sendable {
             }
             
             // Update order
-            self.saveHistoryOrder(history: newHistory, completionHandler: handler)
+            self.callHander(handler, withVal: self.writeHistoryOrder(history: newHistory))
         }
     }
     
@@ -345,7 +371,7 @@ class HistoryFileManager: @unchecked Sendable {
             }
             
             // Save the new order
-            self.saveHistoryOrder(history: [], completionHandler: handler)
+            self.callHander(handler, withVal: self.writeHistoryOrder(history: []))
         }
     }
     

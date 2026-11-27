@@ -158,19 +158,32 @@ class YippyViewController: NSViewController {
     func onHistoryChange(_ history: [HistoryItem], change: History.Change) {
         updateRestoreButton()
         updateSearchEngine(items: history)
+
+        let selectionID: UUID?
+        switch change {
+        case .insert, .move:
+            selectionID = yippyHistoryView.selectedItem?.fsId
+        case let .pinChanged(itemID):
+            selectionID = itemID
+            if let row = yippyHistoryView.yippyItems.firstIndex(where: { $0.fsId == itemID }) {
+                yippyHistoryView.reloadItem(row)
+            }
+        default:
+            selectionID = nil
+        }
+
         if !searchBar.stringValue.isEmpty {
-            runSearch()
+            runSearch(preserving: selectionID)
         }
         else {
-            results.accept(Results(items: history, isSearchResult: false))
-            switch change {
-            case .insert(let i):
-                if i == 0 {
-                    incrementSelected()
-                }
-                break;
-            default: break;
-            }
+            showResults(Results(items: history, isSearchResult: false), preserving: selectionID)
+        }
+    }
+
+    private func showResults(_ results: Results, preserving selectionID: UUID?) {
+        self.results.accept(results)
+        if let selectionID, let row = results.items.firstIndex(where: { $0.fsId == selectionID }) {
+            selected.accept(row)
         }
     }
     
@@ -193,7 +206,9 @@ class YippyViewController: NSViewController {
                     self.itemCountLabel.stringValue = "\(results.items.count) items"
                 }
                 
-                self.yippyHistory = YippyHistory(history: State.main.history, items: results.items)
+                self.yippyHistory = YippyHistory(
+                    history: self.yippyHistory.history, items: results.items, pasteboard: self.yippyHistory.pasteboard
+                )
                 self.yippyHistoryView.reloadData(self.yippyHistory.items, isRichText: self.isRichText)
             }
         
@@ -214,7 +229,7 @@ class YippyViewController: NSViewController {
         if let selected = selected.1 {
             self.yippyHistoryView.reloadItem(selected)
             
-            if self.isPreviewShowing {
+            if self.isPreviewShowing && self.yippyHistory.items.indices.contains(selected) {
                 State.main.previewHistoryItem.accept(self.yippyHistory.items[selected])
             }
         }
@@ -310,10 +325,10 @@ class YippyViewController: NSViewController {
     
     func focusSearchBar() {
         NSApp.activate(ignoringOtherApps: true)
-        self.searchBar.becomeFirstResponder()
+        searchBar.window?.makeFirstResponder(searchBar)
     }
     
-    func runSearch() {
+    func runSearch(preserving selectionID: UUID? = nil) {
         let items = searchItems
         let generation = searchGeneration
         searchEngine.search(query: searchBar.stringValue, completion: { result in
@@ -321,16 +336,15 @@ class YippyViewController: NSViewController {
                   result.query == SearchQuery.fromRawText(self.searchBar.stringValue) else { return }
 
             if (result.query.query.isEmpty) {
-                self.results.accept(Results(items: items, isSearchResult: false))
+                self.showResults(Results(items: items, isSearchResult: false), preserving: selectionID)
                 return
             }
             
-            var filteredData = [HistoryItem]()
-            for i in result.results where items.indices.contains(i) {
-                filteredData.append(items[i])
-            }
-            
-            self.results.accept(Results(items: filteredData, isSearchResult: true))
+            let matches = result.results.filter { items.indices.contains($0) }.map { items[$0] }
+            let pinnedMatches = Set(matches.filter(\.isPinned).map(\.fsId))
+            let filteredData = items.prefix(while: \.isPinned).filter { pinnedMatches.contains($0.fsId) }
+                + matches.filter { !$0.isPinned }
+            self.showResults(Results(items: filteredData, isSearchResult: true), preserving: selectionID)
         })
     }
     
@@ -452,7 +466,11 @@ extension YippyViewController: YippyTableViewDelegate {
     }
     
     func yippyTableView(_ yippyTableView: YippyTableView, didMoveItem from: Int, to: Int) {
+        selected.accept(from)
         yippyHistory.move(from: from, to: to)
-        selected.accept(to)
+    }
+
+    func yippyTableView(_ yippyTableView: YippyTableView, setPinned isPinned: Bool, itemID: UUID) {
+        yippyHistory.history.setPinned(isPinned, itemID: itemID)
     }
 }

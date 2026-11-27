@@ -50,8 +50,8 @@ class YippyHistory {
     
     func preparePaste(_ item: HistoryItem) -> Int? {
         guard writeToPasteboard(item) else { return nil }
-        if let index = history.items.firstIndex(where: { $0.fsId == item.fsId }), index != 0 {
-            history.moveItem(at: index, to: 0)
+        if !item.isPinned, let index = history.items.firstIndex(where: { $0.fsId == item.fsId }) {
+            history.moveItem(at: index, to: history.pinnedCount)
         }
         return Self.pasteCoordinator.begin(changeCount: pasteboard.changeCount, now: Date.timeIntervalSinceReferenceDate)
     }
@@ -90,8 +90,9 @@ class YippyHistory {
             return nil
         }
 
+        let wasMostRecent = !items[selected].isPinned && historyIndex == history.pinnedCount
         history.deleteItem(at: historyIndex)
-        if historyIndex == 0 {
+        if wasMostRecent {
             // If we want to remove this, then we may have to change the `HistoryItem` writingOptions() to not `.promised`, because if something is pasted from history, then deleted, it can no longer satisfy the promise.
             pasteboard.clearContents()
         }
@@ -114,14 +115,15 @@ class YippyHistory {
     }
     
     func move(from: Int, to: Int) {
-        guard items.indices.contains(from) else {
-            return
-        }
+        guard items.indices.contains(from), items.indices.contains(to) else { return }
 
         let item = items[from]
-        history.moveItem(at: from, to: to)
+        guard item.isPinned == items[to].isPinned,
+              let sourceIndex = history.items.firstIndex(where: { $0.fsId == item.fsId }),
+              let destinationIndex = history.items.firstIndex(where: { $0.fsId == items[to].fsId }) else { return }
+        history.moveItem(at: sourceIndex, to: destinationIndex)
         
-        if to == 0 {
+        if !item.isPinned && destinationIndex == history.pinnedCount {
             writeToPasteboard(item)
         }
     }

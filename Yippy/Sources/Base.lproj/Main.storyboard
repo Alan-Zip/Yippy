@@ -1429,7 +1429,7 @@ The default position for the Yippy is to float on the right edge of the screen, 
                         <subviews>
                             <textField horizontalHuggingPriority="251" verticalHuggingPriority="750" translatesAutoresizingMaskIntoConstraints="NO" id="Ey7-Xm-tk8">
                                 <rect key="frame" x="18" y="257" width="208" height="16"/>
-                                <textFieldCell key="cell" lineBreakMode="clipping" alignment="right" title="Maximum number of items saved:" id="XNv-eZ-nFH">
+                                <textFieldCell key="cell" lineBreakMode="clipping" alignment="right" title="Unpinned items to keep:" id="XNv-eZ-nFH">
                                     <font key="font" usesAppearanceFont="YES"/>
                                     <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
                                     <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
