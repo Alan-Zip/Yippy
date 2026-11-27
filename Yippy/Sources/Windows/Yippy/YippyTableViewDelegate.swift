@@ -16,4 +16,6 @@ protocol YippyTableViewDelegate {
     func yippyTableView(_ yippyTableView: YippyTableView, didMoveItem from: Int, to: Int)
 
     func yippyTableView(_ yippyTableView: YippyTableView, setPinned isPinned: Bool, itemID: UUID)
+
+    func yippyTableView(_ yippyTableView: YippyTableView, deleteItemWithID itemID: UUID)
 }

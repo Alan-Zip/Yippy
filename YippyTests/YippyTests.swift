@@ -121,6 +121,31 @@ final class YippySelectionTests: XCTestCase {
     }
 
     @MainActor
+    func testSwipeDeleteTargetsTheSwipedItemAndCanBeRestored() throws {
+        let fixture = Fixture()
+        defer { fixture.stop() }
+        let files = YippyPasteTests.MemoryFiles()
+        let history = History(historyFM: files, cache: HistoryCache(historyFM: files), items: fixture.items)
+        fixture.controller.yippyHistory = YippyHistory(history: history, items: fixture.items)
+        history.subscribe { [weak controller = fixture.controller] items, change in
+            controller?.onHistoryChange(items, change: change)
+        }
+
+        let action = try XCTUnwrap(fixture.table.tableView(fixture.table, rowActionsForRow: 3, edge: .trailing).first)
+        XCTAssertEqual(action.title, "Delete")
+        XCTAssertEqual(action.backgroundColor, .systemRed)
+        XCTAssertEqual(action.style, .regular)
+        let swipedItem = fixture.items[3]
+        XCTAssertNotEqual(fixture.table.selectedItem?.fsId, swipedItem.fsId)
+        fixture.controller.yippyTableView(fixture.table, deleteItemWithID: swipedItem.fsId)
+        XCTAssertEqual(history.items.map(\.fsId), fixture.items.prefix(3).map(\.fsId))
+        XCTAssertTrue(history.hasRestorableDeletedItems)
+
+        fixture.controller.restoreDeletedItem()
+        XCTAssertEqual(history.items.map { $0.getPlainString() }, fixture.items.map { $0.getPlainString() })
+    }
+
+    @MainActor
     func testNativeAndHotkeyNavigationStaySynchronized() {
         let fixture = Fixture()
         defer { fixture.stop() }
@@ -331,6 +356,14 @@ final class YippyPasteTests: XCTestCase {
         }
 
         override func savePinnedOrder(_ ids: [UUID]) {}
+
+        override func insertItem(newHistory: [HistoryItem], at i: Int, completionHandler: CompletionHandler? = nil) {
+            completionHandler?(true)
+        }
+
+        override func deleteItem(newHistory: [HistoryItem], deleted: HistoryItem, completionHandler: CompletionHandler? = nil) {
+            completionHandler?(true)
+        }
 
         override func moveItem(newHistory: [HistoryItem], from: Int, to: Int, completionHandler: CompletionHandler? = nil) {
             completionHandler?(true)

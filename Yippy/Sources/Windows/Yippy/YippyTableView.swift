@@ -174,8 +174,19 @@ extension YippyTableView: NSTableViewDataSource {
 extension YippyTableView: NSTableViewDelegate {
 
     func tableView(_ tableView: NSTableView, rowActionsForRow row: Int, edge: NSTableView.RowActionEdge) -> [NSTableViewRowAction] {
-        guard edge == .leading, yippyItems.indices.contains(row) else { return [] }
+        guard yippyItems.indices.contains(row) else { return [] }
         let item = yippyItems[row]
+        if edge == .trailing {
+            let delete = NSTableViewRowAction(style: .regular, title: "Delete") { [weak self, itemID = item.fsId] _, _ in
+                guard let self else { return }
+                self.rowActionsVisible = false
+                self.yippyDelegate?.yippyTableView(self, deleteItemWithID: itemID)
+            }
+            delete.backgroundColor = .systemRed
+            return [delete]
+        }
+
+        guard edge == .leading else { return [] }
         let shouldPin = !item.isPinned
         let action = NSTableViewRowAction(style: .regular, title: shouldPin ? "Pin" : "Unpin") { [weak self] _, _ in
             guard let self else { return }

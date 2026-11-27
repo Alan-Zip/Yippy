@@ -282,10 +282,13 @@ class YippyViewController: NSViewController {
     }
     
     func deleteSelected() {
-        if let selected = self.yippyHistoryView.selected {
-            self.selected.accept(yippyHistory.delete(selected: selected))
-            updateRestoreButton()
-        }
+        guard let row = yippyHistoryView.selected else { return }
+        deleteItem(at: row)
+    }
+
+    private func deleteItem(at row: Int) {
+        selected.accept(yippyHistory.delete(selected: row))
+        updateRestoreButton()
     }
 
     @objc func restoreDeletedItem() {
@@ -472,5 +475,10 @@ extension YippyViewController: YippyTableViewDelegate {
 
     func yippyTableView(_ yippyTableView: YippyTableView, setPinned isPinned: Bool, itemID: UUID) {
         yippyHistory.history.setPinned(isPinned, itemID: itemID)
+    }
+
+    func yippyTableView(_ yippyTableView: YippyTableView, deleteItemWithID itemID: UUID) {
+        guard let row = yippyHistory.items.firstIndex(where: { $0.fsId == itemID }) else { return }
+        deleteItem(at: row)
     }
 }
