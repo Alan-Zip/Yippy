@@ -49,6 +49,8 @@ class YippyViewController: NSViewController {
         super.viewDidLoad()
         
         yippyHistoryView.yippyDelegate = self
+        yippyHistoryView.target = self
+        yippyHistoryView.doubleAction = #selector(pasteClickedRow(_:))
         
         State.main.history.subscribe(onNext: onHistoryChange)
         
@@ -244,6 +246,10 @@ class YippyViewController: NSViewController {
         if let selected = self.yippyHistoryView.selected {
             paste(selected: selected)
         }
+    }
+
+    @objc private func pasteClickedRow(_ tableView: NSTableView) {
+        paste(selected: tableView.clickedRow)
     }
 
     private func handleLocalKeyDown(_ event: NSEvent) -> NSEvent? {

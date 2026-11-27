@@ -276,6 +276,26 @@ class YippyUITests: XCTestCase {
         XCTAssertEqual(app.getYippyTableViewItemString(at: 2), "1")
     }
     
+    func testSingleClickSelectsAndDoubleClickPastesClickedItem() {
+        KeyPressMock.pasteboard.clearContents()
+        NSPasteboard.general.declareTypes([.string], owner: nil)
+        NSPasteboard.general.setString("My latest copy", forType: .string)
+        app.launchArguments.append("--Settings.testData=a")
+        app.launchArguments.append("--test-dir=A")
+        app.launch()
+        app.pressHotKey()
+
+        app.getYippyTableViewCell(at: 1).click()
+        XCTAssertTrue(app.yippyTableView.children(matching: .tableRow).element(boundBy: 1).isSelected)
+        XCTAssertEqual(NSPasteboard.general.string(forType: .string), "My latest copy")
+        XCTAssertNil(KeyPressMock.handleKeyPress())
+
+        app.getYippyTableViewCellTextView(at: 2).doubleClick()
+        assertCmdV()
+        XCTAssertFalse(app.yippyWindow.isDisplayed)
+        XCTAssertEqual(NSPasteboard.general.string(forType: .string), "2")
+    }
+
     func testPasteFromShortcut() {
         // Copy something
         NSPasteboard.general.declareTypes([.string], owner: nil)
